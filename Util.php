@@ -402,14 +402,15 @@ class Util
             <?php
         }
         if (Util::pluginOption('XMathJaxSupport', 'on') === 'on') {
-            self::renderMathJaxSupport(<<<'JS'
+            $refreshScript = <<<'JS'
 document.addEventListener('pjax:complete', async () => {
     try {
         await window.AAEditorMathSource?.typeset(document.body);
     } catch (e) {
     }
 });
-JS);
+JS;
+            self::renderMathJaxSupport($refreshScript);
         }
         ?>
         <?php
@@ -1523,7 +1524,7 @@ JS);
                   href="<?php echo Util::parseJSD('https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css') ?>">
             <?php
             if (Util::pluginOption('XMathJaxSupport', 'on') === 'on') {
-                self::renderMathJaxSupport(<<<'JS'
+                $refreshScript = <<<'JS'
 $('body').on('XEditorPreviewEnd', async () => {
     try {
         const previewArea = document.getElementById('wmd-preview-aaeditor');
@@ -1531,7 +1532,8 @@ $('body').on('XEditorPreviewEnd', async () => {
     } catch (e) {
     }
 });
-JS);
+JS;
+                self::renderMathJaxSupport($refreshScript);
             }
             require_once self::pluginDir('assets/dist/js/editor-js.php');
         }
