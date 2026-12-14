@@ -35,7 +35,7 @@ namespace Typecho {
             $this->conditions[substr($field, 0, strpos($field, ' '))] = $value;
             return $this;
         }
-        public function fetch($query)
+        public function fetchRow($query)
         {
             foreach (self::$rows as $row) {
                 foreach ($query->conditions as $field => $value) {

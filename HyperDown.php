@@ -963,6 +963,12 @@ class HyperDown
         $content = trim(implode("\n", array_slice($lines, 1, -1)));
         ['type' => $type, 'variant' => $variant, 'attrs_str' => $attrs_str, 'title' => $title] = $this->parseFenceInfo((string) $info);
         $typeKey = strtolower($type);
+        if (!preg_match('/^[a-z0-9_-]+$/', $typeKey)) {
+            $typeKey = 'info';
+        }
+        if ($variant !== '' && !preg_match('/^[a-z0-9_-]+$/i', $variant)) {
+            $variant = '';
+        }
         $attrs = $this->parseFenceAttributes($attrs_str);
         $html_attrs = $this->buildFenceDataAttributes($attrs);
 
@@ -971,7 +977,7 @@ class HyperDown
             if ($variant) {
                 $classes .= " variant-{$variant}";
             }
-            $html = "<div class=\"{$classes}\"{$html_attrs}>";
+            $html = '<div class="' . htmlspecialchars($classes, ENT_QUOTES, 'UTF-8') . '"' . $html_attrs . '>';
             // Directly output the content without any parsing
             $html .= $content;
             $html .= '</div>';
@@ -1006,7 +1012,7 @@ class HyperDown
             if ($variant && $renderType !== 'info') {
                 $classes .= " fence-{$renderType}-{$variant}";
             }
-            $html = "<div class=\"{$classes}\"{$html_attrs}>";
+            $html = '<div class="' . htmlspecialchars($classes, ENT_QUOTES, 'UTF-8') . '"' . $html_attrs . '>';
             $html .= "<div class=\"fence-title\">" . $this->parseInline($final_title) . "</div>";
             $parsedContent = $this->parse($content, false, $start + 1);
             $html .= "<div class=\"fence-content\">{$parsedContent}</div>";
@@ -1028,9 +1034,8 @@ class HyperDown
             $attrs_str = $matches['attrs'] ?? '';
             $title = $matches['title'] ?? '';
         } elseif ($info !== '') {
-            $parts = explode(' ', $info, 2);
-            $type = $parts[0];
-            $title = $parts[1] ?? '';
+            $type = 'info';
+            $title = $info;
         }
 
         return [
@@ -1064,8 +1069,12 @@ class HyperDown
     {
         $html_attrs = '';
         foreach ($attrs as $key => $value) {
-            $attr_key = htmlspecialchars((string) $key);
-            $attr_val = htmlspecialchars((string) $value);
+            $keyStr = (string) $key;
+            if (!preg_match('/^[a-zA-Z0-9_-]+$/', $keyStr)) {
+                continue;
+            }
+            $attr_key = htmlspecialchars($keyStr, ENT_QUOTES, 'UTF-8');
+            $attr_val = htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
             $html_attrs .= " data-{$attr_key}=\"{$attr_val}\"";
         }
         return $html_attrs;
@@ -1103,7 +1112,10 @@ class HyperDown
         if ($value === null || trim($value) === '') {
             return [];
         }
-        return preg_split('/\s+/', trim($value)) ?: [];
+        $tokens = preg_split('/\s+/', trim($value)) ?: [];
+        return array_values(array_filter($tokens, static function ($token) {
+            return preg_match('/^[a-zA-Z0-9_-]+$/', $token) === 1;
+        }));
     }
 
     private function extractTabsItems(array $lines, int $start): ?array
@@ -1179,29 +1191,16 @@ class HyperDown
         }
 
         $tabsId = 'aaeditor-tabs-' . (++$this->_fenceTabsId);
-        $navClasses = ['fence-tabs-nav'];
-        $panelWrapperClasses = ['fence-tabs-panels'];
-        $tabClasses = ['fence-tabs-tab'];
-        $panelClasses = ['fence-tabs-panel'];
-
-        if (!empty($attrs['tabs-wrapper-classes'])) {
-            $navClasses[] = $attrs['tabs-wrapper-classes'];
-        }
-        if (!empty($attrs['panels-wrapper-classes'])) {
-            $panelWrapperClasses[] = $attrs['panels-wrapper-classes'];
-        }
-        if (!empty($attrs['tab-classes'])) {
-            $tabClasses[] = $attrs['tab-classes'];
-        }
-        if (!empty($attrs['panel-classes'])) {
-            $panelClasses[] = $attrs['panel-classes'];
-        }
+        $navClasses = array_merge(['fence-tabs-nav'], $this->splitFenceClasses($attrs['tabs-wrapper-classes'] ?? ''));
+        $panelWrapperClasses = array_merge(['fence-tabs-panels'], $this->splitFenceClasses($attrs['panels-wrapper-classes'] ?? ''));
+        $tabClasses = array_merge(['fence-tabs-tab'], $this->splitFenceClasses($attrs['tab-classes'] ?? ''));
+        $panelClasses = array_merge(['fence-tabs-panel'], $this->splitFenceClasses($attrs['panel-classes'] ?? ''));
 
         $activeClasses = $this->splitFenceClasses($attrs['tab-active-classes'] ?? '');
         $inactiveClasses = $this->splitFenceClasses($attrs['tab-inactive-classes'] ?? '');
 
         $html = "<div class=\"fence fence-tabs\"{$html_attrs}>";
-        $html .= '<div class="' . htmlspecialchars(implode(' ', $navClasses)) . '" role="tablist">';
+        $html .= '<div class="' . htmlspecialchars(implode(' ', $navClasses), ENT_QUOTES, 'UTF-8') . '" role="tablist">';
         foreach ($tabs as $index => $tab) {
             $isActive = $index === 0;
             $currentTabClasses = $tabClasses;
@@ -1209,7 +1208,7 @@ class HyperDown
                 $currentTabClasses,
                 $isActive ? $activeClasses : $inactiveClasses
             );
-            $tabClassAttr = htmlspecialchars(implode(' ', $currentTabClasses));
+            $tabClassAttr = htmlspecialchars(implode(' ', $currentTabClasses), ENT_QUOTES, 'UTF-8');
             $html .= '<button type="button" class="' . $tabClassAttr . '" role="tab" id="'
                 . $tabsId . '-tab-' . $index . '" aria-selected="' . ($isActive ? 'true' : 'false')
                 . '" aria-controls="' . $tabsId . '-panel-' . $index . '" tabindex="'
@@ -1218,10 +1217,10 @@ class HyperDown
         }
         $html .= '</div>';
 
-        $html .= '<div class="' . htmlspecialchars(implode(' ', $panelWrapperClasses)) . '">';
+        $html .= '<div class="' . htmlspecialchars(implode(' ', $panelWrapperClasses), ENT_QUOTES, 'UTF-8') . '">';
         foreach ($tabs as $index => $tab) {
             $isActive = $index === 0;
-            $panelClassAttr = htmlspecialchars(implode(' ', $panelClasses));
+            $panelClassAttr = htmlspecialchars(implode(' ', $panelClasses), ENT_QUOTES, 'UTF-8');
             $hiddenAttr = $isActive ? '' : ' hidden';
             $parsedContent = $this->parse(trim($tab['content']), false, $tab['content_start']);
             $html .= '<div class="' . $panelClassAttr . '" role="tabpanel" id="'

@@ -969,9 +969,8 @@
                     attrsStr = matches.groups.attrs != null ? matches.groups.attrs : '';
                     title = matches.groups.title != null ? matches.groups.title : '';
                 } else if (info) {
-                    const parts = info.split(' ', 2);
-                    type = parts[0];
-                    title = parts[1] != null ? parts[1] : '';
+                    type = 'info';
+                    title = info;
                 }
                 return {type, variant, attrsStr, title};
             }
@@ -993,7 +992,11 @@
 
             buildFenceDataAttributes(attrs = {}) {
                 return Object.entries(attrs).reduce((htmlAttrs, [key, value]) => {
-                    return htmlAttrs + ` data-${htmlspecialchars(key)}=\"${htmlspecialchars(value)}\"`;
+                    const keyStr = String(key);
+                    if (!/^[a-zA-Z0-9_-]+$/.test(keyStr)) {
+                        return htmlAttrs;
+                    }
+                    return htmlAttrs + ` data-${htmlspecialchars(keyStr)}=\"${htmlspecialchars(String(value))}\"`;
                 }, '');
             }
 
@@ -1001,7 +1004,7 @@
                 return String(value)
                     .split(/\s+/)
                     .map((item) => item.trim())
-                    .filter(Boolean);
+                    .filter((item) => /^[a-zA-Z0-9_-]+$/.test(item));
             }
 
             getFenceDefaultTitle(type, title = '') {
@@ -1104,23 +1107,10 @@
                 }
 
                 const tabsId = `aaeditor-tabs-${++this.fenceTabsId}`;
-                const navClasses = ['fence-tabs-nav'];
-                const panelWrapperClasses = ['fence-tabs-panels'];
-                const tabClasses = ['fence-tabs-tab'];
-                const panelClasses = ['fence-tabs-panel'];
-
-                if (attrs['tabs-wrapper-classes']) {
-                    navClasses.push(attrs['tabs-wrapper-classes']);
-                }
-                if (attrs['panels-wrapper-classes']) {
-                    panelWrapperClasses.push(attrs['panels-wrapper-classes']);
-                }
-                if (attrs['tab-classes']) {
-                    tabClasses.push(attrs['tab-classes']);
-                }
-                if (attrs['panel-classes']) {
-                    panelClasses.push(attrs['panel-classes']);
-                }
+                const navClasses = ['fence-tabs-nav', ...this.splitFenceClasses(attrs['tabs-wrapper-classes'] || '')];
+                const panelWrapperClasses = ['fence-tabs-panels', ...this.splitFenceClasses(attrs['panels-wrapper-classes'] || '')];
+                const tabClasses = ['fence-tabs-tab', ...this.splitFenceClasses(attrs['tab-classes'] || '')];
+                const panelClasses = ['fence-tabs-panel', ...this.splitFenceClasses(attrs['panel-classes'] || '')];
 
                 const activeClasses = attrs['tab-active-classes']
                     ? this.splitFenceClasses(attrs['tab-active-classes'])
@@ -1130,7 +1120,7 @@
                     : [];
 
                 let html = `<div class=\"fence fence-tabs\"${htmlAttrs}>`;
-                html += `<div class=\"${navClasses.join(' ')}\" role=\"tablist\">`;
+                html += `<div class=\"${htmlspecialchars(navClasses.join(' '))}\" role=\"tablist\">`;
                 tabs.forEach((tab, index) => {
                     const isActive = index === 0;
                     const currentTabClasses = tabClasses.slice(0);
@@ -1138,16 +1128,16 @@
                     if (stateClasses.length) {
                         currentTabClasses.push(...stateClasses);
                     }
-                    html += `<button type=\"button\" class=\"${currentTabClasses.join(' ')}\" role=\"tab\" id=\"${tabsId}-tab-${index}\" aria-selected=\"${isActive ? 'true' : 'false'}\" aria-controls=\"${tabsId}-panel-${index}\" tabindex=\"${isActive ? '0' : '-1'}\">${this.parseInline(tab.title)}</button>`;
+                    html += `<button type=\"button\" class=\"${htmlspecialchars(currentTabClasses.join(' '))}\" role=\"tab\" id=\"${tabsId}-tab-${index}\" aria-selected=\"${isActive ? 'true' : 'false'}\" aria-controls=\"${tabsId}-panel-${index}\" tabindex=\"${isActive ? '0' : '-1'}\">${this.parseInline(tab.title)}</button>`;
                 });
                 html += '</div>';
 
-                html += `<div class=\"${panelWrapperClasses.join(' ')}\">`;
+                html += `<div class=\"${htmlspecialchars(panelWrapperClasses.join(' '))}\">`;
                 tabs.forEach((tab, index) => {
                     const isActive = index === 0;
                     const hiddenAttr = isActive ? '' : ' hidden';
                     const parsedContent = this.parse(trim(tab.content), false, tab.contentStart);
-                    html += `<div class=\"${panelClasses.join(' ')}\" role=\"tabpanel\" id=\"${tabsId}-panel-${index}\" aria-labelledby=\"${tabsId}-tab-${index}\" aria-hidden=\"${isActive ? 'false' : 'true'}\"${hiddenAttr}>${parsedContent}</div>`;
+                    html += `<div class=\"${htmlspecialchars(panelClasses.join(' '))}\" role=\"tabpanel\" id=\"${tabsId}-panel-${index}\" aria-labelledby=\"${tabsId}-tab-${index}\" aria-hidden=\"${isActive ? 'false' : 'true'}\"${hiddenAttr}>${parsedContent}</div>`;
                 });
                 html += '</div>';
                 html += '</div>';
@@ -1162,16 +1152,18 @@
                 }
                 content = lines.slice(1, -1).join("\n");
                 const {type, variant, attrsStr, title} = this.parseFenceInfo(info || '');
-                const typeKey = String(type).toLowerCase();
+                const rawTypeKey = String(type).toLowerCase();
+                const typeKey = /^[a-z0-9_-]+$/.test(rawTypeKey) ? rawTypeKey : 'info';
+                const safeVariant = /^[a-z0-9_-]+$/i.test(String(variant || '')) ? String(variant) : '';
                 attrs = this.parseFenceAttributes(attrsStr);
                 html_attrs = this.buildFenceDataAttributes(attrs);
                 html = '';
                 if (typeKey === 'raw') {
                     classes = "fence fence-raw";
-                    if (variant) {
-                        classes += " variant-" + variant;
+                    if (safeVariant) {
+                        classes += " variant-" + safeVariant;
                     }
-                    html = "<div class=\"" + classes + "\"" + html_attrs + ">";
+                    html = "<div class=\"" + htmlspecialchars(classes) + "\"" + html_attrs + ">";
                     html += content;
                     html += '</div>';
                     return html;
@@ -1179,7 +1171,7 @@
                 if (typeKey === 'details') {
                     const finalTitle = this.getFenceDefaultTitle(type, title);
                     details_attrs = '';
-                    if (String(variant).toLowerCase() === 'open') {
+                    if (safeVariant.toLowerCase() === 'open') {
                         details_attrs += ' open';
                     }
                     details_attrs += html_attrs;
@@ -1201,10 +1193,10 @@
                     }
                     const finalTitle = this.getFenceDefaultTitle(type, title);
                     classes = "fence fence-" + renderType;
-                    if (variant && renderType !== 'info') {
-                        classes += ` fence-${renderType}-` + variant;
+                    if (safeVariant && renderType !== 'info') {
+                        classes += ` fence-${renderType}-` + safeVariant;
                     }
-                    html = "<div class=\"" + classes + "\"" + html_attrs + ">";
+                    html = "<div class=\"" + htmlspecialchars(classes) + "\"" + html_attrs + ">";
                     html += "<div class=\"fence-title\">" + (this.parseInline(finalTitle)) + "</div>";
                     parsedContent = this.parse(trim(content), false, start + 1);
                     html += "<div class=\"fence-content\">" + parsedContent + "</div>";

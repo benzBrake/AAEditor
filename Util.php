@@ -1282,28 +1282,78 @@ JS);
                 (function () {
                     fetch("https://xiamp.net/archives/aaeditor-update-log.html").then(response => response.text())
                         .then(text => {
-                            const fragment = document.createElement('div');
-                            fragment.innerHTML = text;
-                            let firstNode = fragment.querySelector('h2, h3');
-                            let upldateLog = firstNode.nextElementSibling;
-                            let updateLinkNode = firstNode.previousElementSibling.querySelector('a[href^="https://"]');
-                            let updateLinkText = firstNode.previousElementSibling.innerHTML;
-                            let updateLink = 'https://xiamp.net/archives/aaeditor-is-another-typecho-editor-plugin.html';
-                            if (updateLinkText.indexOf('<?php _e("最新版下载") ?>') && updateLinkNode) {
-                                updateLink = updateLinkNode.href;
+                            const doc = new DOMParser().parseFromString(text, 'text/html');
+                            const firstNode = doc.querySelector('h2, h3');
+                            if (!firstNode) {
+                                return;
                             }
-                            const serverVersion = firstNode.innerText.substring(0, 5);
+                            const updateLog = firstNode.nextElementSibling;
+                            const prevNode = firstNode.previousElementSibling;
+                            const updateLinkNode = prevNode ? prevNode.querySelector('a[href^="https://"]') : null;
+                            const updateLinkText = prevNode ? (prevNode.textContent || '') : '';
+                            let updateLink = 'https://xiamp.net/archives/aaeditor-is-another-typecho-editor-plugin.html';
+                            if (updateLinkText.indexOf('<?php _e("最新版下载") ?>') !== -1 && updateLinkNode) {
+                                try {
+                                    const parsedUrl = new URL(updateLinkNode.getAttribute('href') || '', 'https://xiamp.net');
+                                    if (parsedUrl.protocol === 'https:') {
+                                        updateLink = parsedUrl.href;
+                                    }
+                                } catch (e) {
+                                }
+                            }
+                            const serverVersion = parseVersion(firstNode.textContent || '');
+                            if (!serverVersion) {
+                                return;
+                            }
                             const delay_notice_version = getCookie('aaeditor_delay_notice_version');
                             if (delay_notice_version && compareVersions(delay_notice_version, serverVersion) >= 0) {
                                 return;
                             }
                             if (compareVersions(serverVersion, '<?php echo \TypechoPlugin\AAEditor\Plugin::version() ?>') > 0) {
-                                let div = document.createElement('div');
+                                const div = document.createElement('div');
                                 div.className = 'aaeditor-update-log';
                                 div.style.backgroundColor = '#fff';
-                                div.innerHTML = `<div class="update-log-title"><strong><?php _e("AAEditor 有更新！"); ?>(<span style="color: red">${serverVersion}</span>)</strong><small class="delay-no-more">一周不再提醒</small></div><div class="update-log-content">${upldateLog.outerHTML}<a class="btn-download" href="${updateLink}" target="_blank"><?php _e("下载最新版") ?></a></div><div class="progress-bar"></div>`;
+
+                                const titleEl = document.createElement('div');
+                                titleEl.className = 'update-log-title';
+                                const strongEl = document.createElement('strong');
+                                strongEl.append(document.createTextNode('<?php _e("AAEditor 有更新！"); ?>('));
+                                const versionEl = document.createElement('span');
+                                versionEl.style.color = 'red';
+                                versionEl.textContent = serverVersion;
+                                strongEl.append(versionEl, document.createTextNode(')'));
+                                const delayEl = document.createElement('small');
+                                delayEl.className = 'delay-no-more';
+                                delayEl.textContent = '<?php _e("一周内隐藏提醒"); ?>';
+                                titleEl.append(strongEl, delayEl);
+
+                                const contentEl = document.createElement('div');
+                                contentEl.className = 'update-log-content';
+                                if (updateLog) {
+                                    if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                                        const logWrapper = document.createElement('div');
+                                        logWrapper.innerHTML = window.DOMPurify.sanitize(updateLog.outerHTML, {USE_PROFILES: {html: true}});
+                                        contentEl.append(...Array.from(logWrapper.childNodes));
+                                    } else {
+                                        const fallbackEl = document.createElement('p');
+                                        fallbackEl.textContent = updateLog.textContent || '';
+                                        contentEl.append(fallbackEl);
+                                    }
+                                }
+                                const downloadNode = document.createElement('a');
+                                downloadNode.className = 'btn-download';
+                                downloadNode.href = updateLink;
+                                downloadNode.target = '_blank';
+                                downloadNode.rel = 'noopener noreferrer';
+                                downloadNode.textContent = '<?php _e("下载最新版") ?>';
+                                contentEl.append(downloadNode);
+
+                                const progressEl = document.createElement('div');
+                                progressEl.className = 'progress-bar';
+
+                                div.append(titleEl, contentEl, progressEl);
                                 document.body.appendChild(div);
-                                div.querySelector('.delay-no-more').addEventListener('click', function () {
+                                delayEl.addEventListener('click', function () {
                                     removeElWithFadeOut(div, serverVersion);
                                 });
                                 setTimeout(() => {
@@ -1311,6 +1361,7 @@ JS);
                                 }, 5000);
                             }
                         })
+                        .catch(() => {});
 
                     function removeElWithFadeOut(el, delay_notice_version) {
                         // cookie 插入 nerver_notice_version
@@ -1341,6 +1392,11 @@ JS);
                             if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
                         }
                         return null;
+                    }
+
+                    function parseVersion(text) {
+                        const match = String(text).match(/\d+(?:\.\d+){1,3}/);
+                        return match ? match[0] : '';
                     }
 
                     function compareVersions(serverVersion, currentVersion) {
@@ -1885,7 +1941,7 @@ JS);
                     } else {
                         $select->where('coid = ?', $commentId);
                     }
-                    if ($db->fetch($select)) {
+                    if ($db->fetchRow($select)) {
                         $hasPermission = true;
                     }
                 }

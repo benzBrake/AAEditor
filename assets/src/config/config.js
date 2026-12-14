@@ -111,29 +111,57 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    function parseVersion(text) {
+        const match = String(text || '').match(/\d+(?:\.\d+){1,3}/);
+        return match ? match[0] : '';
+    }
+
     // Load the log
     if (typeof window.XEditorUpdateURL === 'string' && window.XEditorUpdateURL.startsWith('http')) {
         fetch(window.XEditorUpdateURL)
             .then(response => response.text())
             .then(text => {
-                const fragment = document.createElement('div');
-                fragment.innerHTML = text;
-                text = fragment.querySelector('.post-content,.entry-content')?.innerHTML;
-                let firstNode = fragment.querySelector('h2, h3');
+                const doc = new DOMParser().parseFromString(text, 'text/html');
+                const contentNode = doc.querySelector('.post-content,.entry-content');
+                const firstNode = (contentNode || doc).querySelector('h2, h3');
+                if (!firstNode) {
+                    return;
+                }
 
-                const serverVersion =  firstNode.innerText.substring(0, 5);
+                const rawVersionTitle = (firstNode.textContent || '').trim();
+                const serverVersion = parseVersion(rawVersionTitle);
                 const xNotice = querySelector('.x-notice', xConfig);
                 const title = querySelector('.title', xConfig);
+                if (!xNotice || !title) {
+                    return;
+                }
 
-                querySelector('.loading', title).remove();
-                querySelector('.latest.version', title).innerHTML = firstNode.innerText;
-                querySelector('.message', xNotice).innerHTML = text;
-                querySelector('.latest.version', title).classList.add('active');
+                const loadingNode = querySelector('.loading', title);
+                if (loadingNode) {
+                    loadingNode.remove();
+                }
 
-                if (compareVersions(serverVersion, title.dataset.version) > 0) {
-                    querySelector('.latest.found', title).classList.add('active');
+                const versionNode = querySelector('.latest.version', title);
+                if (versionNode) {
+                    versionNode.textContent = rawVersionTitle;
+                    versionNode.classList.add('active');
+                }
+
+                const messageNode = querySelector('.message', xNotice);
+                if (messageNode && contentNode) {
+                    if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                        messageNode.innerHTML = window.DOMPurify.sanitize(contentNode.innerHTML, {
+                            USE_PROFILES: {html: true},
+                        });
+                    } else {
+                        messageNode.textContent = contentNode.textContent || '';
+                    }
+                }
+
+                if (serverVersion && compareVersions(serverVersion, title.dataset.version || '') > 0) {
+                    querySelector('.latest.found', title)?.classList.add('active');
                 } else {
-                    querySelector('.latest', title).classList.add('active');
+                    querySelector('.latest', title)?.classList.add('active');
                 }
             })
             .catch(err => console.log('Request Failed', err));

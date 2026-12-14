@@ -121,10 +121,15 @@ class Plugin implements PluginInterface
         }
         $backupAction = htmlspecialchars(Common::url('/options-plugin.php?config=AAEditor', Helper::options()->adminUrl), ENT_QUOTES, 'UTF-8');
         $backupToken = htmlspecialchars($security->getToken($request->getRequestUrl()), ENT_QUOTES, 'UTF-8');
+        $options = Helper::options();
+        $purifyUrl = method_exists($options, 'adminStaticUrl')
+            ? $options->adminStaticUrl('js', 'purify.js', true)
+            : Common::url('js/purify.js', $options->adminUrl);
         Util::collectManifest();
         ?>
         <link rel="stylesheet" href="<?php echo Util::pluginStatic('css', 'config.css'); ?>">
         <script>window.XEditorUpdateURL = 'https://xiamp.net/archives/aaeditor-update-log.html';</script>
+        <script src="<?php echo htmlspecialchars($purifyUrl, ENT_QUOTES, 'UTF-8'); ?>"></script>
         <script src="<?php echo Util::pluginStatic('js', 'config.js'); ?>"></script>
         <div class="x-config">
             <?php if (count($errorMessage)): ?>

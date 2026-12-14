@@ -2,7 +2,7 @@ function splitClasses(value = "") {
     return String(value)
         .split(/\s+/)
         .map((item) => item.trim())
-        .filter(Boolean);
+        .filter((item) => /^[a-zA-Z0-9_-]+$/.test(item));
 }
 
 function getDirectChildByClass(element, className) {
