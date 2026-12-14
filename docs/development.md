@@ -11,11 +11,11 @@ AAEditor 是一个用于 Typecho 的增强编辑器插件，提供 Markdown 编�
 ### 后端
 
 - 语言：PHP。项目协作约定要求兼容 PHP 7.2 及以上版本。
-- 框架：Typecho Plugin API。
+- 框架：Typecho Plugin API，支持 Typecho 1.2.0 及以上版本。
 - 数据库：由 Typecho 提供，支持范围随 Typecho 运行环境确定（常见为 SQLite/MySQL/PostgreSQL）。
 - 命名空间：`TypechoPlugin\AAEditor`。
 
-源码包含针对 Typecho 1.3.0 及以上版本的分支判断；原开发说明记录的最低版本为 1.2.0，而当前 `README.md` 写的是 1.3.0+。在调整兼容范围前，应同时核对 `Plugin::isTypechoGe13()`、测试和用户文档。
+Typecho 1.2.x 的最低 PHP 要求为 7.2.0，Typecho 1.3.0 起为 7.4.0，因此插件的 PHP 兼容底线取 7.2。`Plugin::isTypechoGe13()` 负责区分 1.3.0 及以上版本的接口差异（编辑器脚本加载、粘贴上传）。调整兼容范围时，同步核对该方法、测试和用户文档。
 
 ### 前端
 
@@ -25,7 +25,7 @@ AAEditor 是一个用于 Typecho 的增强编辑器插件，提供 Markdown 编�
 - 样式：SCSS。
 - 依赖管理：npm。
 - 代码高亮：Highlight.js 11。
-- Markdown 解析：Marked 4。
+- Markdown 解析：HyperDown（`HyperDown.php` 与 `assets/src/hyperdown.js` 双端实现，解析行为保持一致）。
 - 公式渲染：MathJax SVG 输出（按插件配置加载）。
 
 具体依赖版本以 `package.json` 和 `package-lock.json` 为准，不要只根据本文档升级依赖。
@@ -40,7 +40,6 @@ AAEditor/
 ├── assets/
 │   ├── src/                # 前端源码
 │   ├── dist/               # 构建产物，已纳入版本控制
-│   ├── json/               # 表情、字符和符号配置
 │   └── mirror/             # CDN 镜像资源
 ├── tools/                  # 打包脚本和排除列表
 ├── pack/                   # 打包产物，自动生成

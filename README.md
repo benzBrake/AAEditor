@@ -22,9 +22,10 @@ AAEditor 是一个功能强大的 Typecho CMS 增强编辑器插件，提供现�
 
 | 层级 | 技术 | 版本 |
 |------|------|------|
-| 框架 | Typecho Plugin API | - |
-| 语言 | PHP | 7.4+ |
+| 框架 | Typecho Plugin API | 1.2.0+ |
+| 语言 | PHP | 7.2+ |
 | 数据库 | SQLite/MySQL/PostgreSQL | 依赖 Typecho |
+| Markdown 解析 | HyperDown（内置） | - |
 
 ### 前端
 
@@ -35,7 +36,6 @@ AAEditor 是一个功能强大的 Typecho CMS 增强编辑器插件，提供现�
 | 语言 | JavaScript (ES6+) | - |
 | 样式 | SCSS | - |
 | 代码高亮 | Highlight.js | 11.12+ |
-| Markdown 解析 | Marked | 4.0+ |
 <!-- /AUTO:tech-stack -->
 
 <!-- AUTO:directory -->
@@ -53,15 +53,13 @@ AAEditor/
 │   │   ├── editor/        # 编辑器组件
 │   │   └── config/        # 配置页面资源
 │   ├── dist/              # 构建产物（自动生成）
-│   ├── json/              # 配置文件（表情/字符/符号）
 │   └── mirror/            # CDN 镜像资源
 ├── tools/                  # 工具脚本目录
 │   ├── pack.sh            # Linux 打包脚本
 │   └── pack.cmd           # Windows 打包脚本
 ├── pack/                   # 打包产物（自动生成）
-├── webpack.mix.js         # Webpack 配置文件
-├── package.json           # npm 依赖配置
-└── restart.sh             # 快速构建脚本
+├── webpack.mix.js          # Webpack 配置文件
+└── package.json           # npm 依赖配置
 ```
 <!-- /AUTO:directory -->
 
@@ -70,8 +68,8 @@ AAEditor/
 
 ### 环境要求
 
-- PHP 7.4 或更高版本
-- Typecho 1.3.0 或更高版本
+- PHP 7.2 或更高版本
+- Typecho 1.2.0 或更高版本
 - Node.js 14+ （仅开发构建需要）
 
 ### 开发构建
@@ -92,14 +90,6 @@ npm run prod
 
 # 打包插件（生成发布包）
 npm run pack
-```
-
-### 快速构建
-
-```bash
-# 使用快速构建脚本
-./restart.sh              # 生产构建
-./restart.sh dev          # 开发构建
 ```
 
 ### Typecho 安装
