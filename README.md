@@ -34,7 +34,7 @@ AAEditor 是一个功能强大的 Typecho CMS 增强编辑器插件，提供现�
 | 打包工具 | Webpack | 5.40+ |
 | 语言 | JavaScript (ES6+) | - |
 | 样式 | SCSS | - |
-| 代码高亮 | Highlight.js | 11.10+ |
+| 代码高亮 | Highlight.js | 11.12+ |
 | Markdown 解析 | Marked | 4.0+ |
 <!-- /AUTO:tech-stack -->
 

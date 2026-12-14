@@ -1030,6 +1030,9 @@
                 });
             });
             let codeTheme = localStorage.getItem('editor-hljs-theme') || "off";
+            if (codeTheme !== "off") {
+                codeTheme = codeTheme.replace(/\.min\.css$/i, '.css');
+            }
             if (Object.keys(styleJson).includes(codeTheme)) {
                 select.val(codeTheme);
                 setTheme(codeTheme);

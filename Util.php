@@ -412,7 +412,7 @@ JS);
         ?>
         <?php
         $cssFiles = Util::listHljsCss();
-        $filename = Util::pluginOption('XHljs', 'off');
+        $filename = Util::normalizeHljsCss((string)Util::pluginOption('XHljs', 'off'));
         if ($filename !== "off" && array_key_exists($filename, $cssFiles)) {
             ?>
             <script
@@ -1783,6 +1783,16 @@ JS);
     }
 
     /**
+     * 规范化 Highlight.js 样式文件名（将历史 .min.css 归一化为 .css）
+     * @param string $filename
+     * @return string
+     */
+    public static function normalizeHljsCss(string $filename): string
+    {
+        return preg_replace('/\.min\.css$/i', '.css', $filename);
+    }
+
+    /**
      * 列出所有 Highlight.js 的样式文件
      * @return array
      */
@@ -1797,11 +1807,11 @@ JS);
         }
         $files = glob($cssPath . DIRECTORY_SEPARATOR . '*') ?: [];
         $files = array_filter($files, function ($path) {
-            return preg_match("/\.(css)$/i", $path);
+            return preg_match("/(?<!\.min)\.css$/i", $path);
         });
         $base16 = glob($cssPath . DIRECTORY_SEPARATOR . 'base16' . DIRECTORY_SEPARATOR . '*') ?: [];
         $base16 = array_filter($base16, function ($path) {
-            return preg_match("/\.(css)$/i", $path);
+            return preg_match("/(?<!\.min)\.css$/i", $path);
         });
         $files = array_merge($files, $base16);
         foreach ($files as $file) {
