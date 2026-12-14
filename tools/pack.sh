@@ -8,7 +8,6 @@ zipexe="/usr/bin/7z"  # 请确保此路径为7z可执行文件的路径
 
 indexFile="$workDir/Plugin.php"
 excludeFile="$workDir/tools/pack.exclude"
-archiveNameOriginal=""
 package=""
 version=""
 
@@ -42,7 +41,6 @@ tempExcludeFile="$workDir/tools/pack.exclude.tmp"
 
 # 如果存在临时文件，删除它们
 [[ -f "$tempExcludeFile" ]] && rm -f "$tempExcludeFile"
-[[ -f "$workDir/pack/$archiveNameOriginal" ]] && rm -f "$workDir/pack/$archiveNameOriginal"
 
 # 创建排除文件
 for exclude in "${excludeList[@]}"; do

@@ -12,6 +12,8 @@ pack\*
 .npm-cache\*
 tools\*
 tools
+tests\*
+tests
 .vscode\*
 .vscode
 *.swp
