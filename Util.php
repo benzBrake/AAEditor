@@ -4,7 +4,6 @@ namespace TypechoPlugin\AAEditor;
 
 use DOMDocument;
 use DOMXPath;
-use ReflectionClass;
 use Typecho\Common;
 use Typecho\Cookie;
 use Typecho\Db;
@@ -561,7 +560,6 @@ JS;
                         preview = $('<div id="wmd-preview-aaeditor" />').appendTo(pWrapper),
                         editor,
                         reloadScroll,
-                        syncFrameId = 0,
                         previewRefreshCount = 0,
                         debugPrefix = '[AAEditor:scroll-sync]';
 
@@ -581,313 +579,6 @@ JS;
                             lastTime = now;
                             return handler.apply(this, arguments);
                         };
-                    }
-
-                    function getTextareaLineHeight() {
-                        var textareaElement = textarea.get(0);
-                        if (!textareaElement) {
-                            return 24;
-                        }
-
-                        var lineHeight = parseFloat(window.getComputedStyle(textareaElement).lineHeight);
-                        if (isNaN(lineHeight) || lineHeight <= 0) {
-                            lineHeight = 24;
-                        }
-                        return lineHeight;
-                    }
-
-                    function getOffsetTopWithinContainer(element, container) {
-                        var offsetTop = 0,
-                            current = element;
-
-                        while (current && current !== container) {
-                            offsetTop += current.offsetTop || 0;
-                            current = current.offsetParent;
-                        }
-
-                        return offsetTop;
-                    }
-
-                    function findLineAnchor(lineNumber) {
-                        var anchors = preview.find('.line[data-start][data-end]').toArray(),
-                            nearest = null;
-
-                        for (var i = 0; i < anchors.length; i++) {
-                            var anchor = anchors[i],
-                                start = parseInt(anchor.getAttribute('data-start') || '0', 10),
-                                end = parseInt(anchor.getAttribute('data-end') || String(start), 10);
-
-                            if (isNaN(start) || isNaN(end)) {
-                                continue;
-                            }
-
-                            nearest = {
-                                element: anchor,
-                                start: start,
-                                end: end
-                            };
-
-                            if (lineNumber >= start && lineNumber <= end) {
-                                return nearest;
-                            }
-
-                            if (start > lineNumber) {
-                                return nearest;
-                            }
-                        }
-
-                        return nearest;
-                    }
-
-                    function collectLineAnchors() {
-                        var previewElement = preview.get(0);
-                        if (!previewElement) {
-                            return [];
-                        }
-
-                        return preview.find('.line[data-start][data-end]').toArray()
-                            .map(function (anchor) {
-                                var start = parseInt(anchor.getAttribute('data-start') || '0', 10),
-                                    end = parseInt(anchor.getAttribute('data-end') || String(start), 10);
-
-                                if (isNaN(start) || isNaN(end)) {
-                                    return null;
-                                }
-
-                                return {
-                                    element: anchor,
-                                    start: start,
-                                    end: end,
-                                    top: getOffsetTopWithinContainer(anchor, previewElement),
-                                    height: anchor.offsetHeight || 0
-                                };
-                            })
-                            .filter(Boolean);
-                    }
-
-                    function syncPreviewByRatio(reason, shouldLog) {
-                        var textareaElement = textarea.get(0),
-                            previewWrapperElement = pWrapper.get(0);
-
-                        if (!textareaElement || !previewWrapperElement) {
-                            if (shouldLog) {
-                                debugLog('fallback-sync:skip', {
-                                    reason: reason,
-                                    textareaElement: !!textareaElement,
-                                    previewWrapperElement: !!previewWrapperElement
-                                });
-                            }
-                            return;
-                        }
-
-                        var textareaScrollableHeight = textareaElement.scrollHeight - textareaElement.clientHeight,
-                            previewScrollableHeight = previewWrapperElement.scrollHeight - previewWrapperElement.clientHeight;
-
-                        if (previewScrollableHeight <= 0) {
-                            if (shouldLog) {
-                                debugLog('fallback-sync:skip-no-preview-scroll', {
-                                    reason: reason,
-                                    previewScrollableHeight: previewScrollableHeight
-                                });
-                            }
-                            return;
-                        }
-
-                        if (textareaElement.scrollTop <= 1) {
-                            previewWrapperElement.scrollTop = 0;
-                            if (shouldLog) {
-                                debugLog('fallback-sync:clamp-top', {
-                                    reason: reason
-                                });
-                            }
-                            return;
-                        }
-
-                        if (textareaScrollableHeight > 0 && textareaElement.scrollTop >= textareaScrollableHeight - 1) {
-                            previewWrapperElement.scrollTop = previewScrollableHeight;
-                            if (shouldLog) {
-                                debugLog('fallback-sync:clamp-bottom', {
-                                    reason: reason,
-                                    previewScrollableHeight: previewScrollableHeight
-                                });
-                            }
-                            return;
-                        }
-
-                        var ratio = textareaScrollableHeight <= 0 ? 0 : textareaElement.scrollTop / textareaScrollableHeight,
-                            targetScrollTop = Math.max(0, Math.min(previewScrollableHeight * ratio, previewScrollableHeight));
-
-                        previewWrapperElement.scrollTop = targetScrollTop;
-                        if (shouldLog) {
-                            debugLog('fallback-sync:apply', {
-                                reason: reason,
-                                ratio: ratio,
-                                textareaScrollTop: textareaElement.scrollTop,
-                                textareaScrollableHeight: textareaScrollableHeight,
-                                previewScrollableHeight: previewScrollableHeight,
-                                targetScrollTop: targetScrollTop
-                            });
-                        }
-                    }
-
-                    function syncPreviewToEditor(reason, shouldLog) {
-                        var textareaElement = textarea.get(0),
-                            previewWrapperElement = pWrapper.get(0),
-                            previewElement = preview.get(0);
-
-                        if (!textareaElement || !previewWrapperElement || !previewElement) {
-                            syncPreviewByRatio(reason, shouldLog);
-                            return;
-                        }
-
-                        var previewScrollableHeight = previewWrapperElement.scrollHeight - previewWrapperElement.clientHeight;
-                        if (previewScrollableHeight <= 0) {
-                            if (shouldLog) {
-                                debugLog('anchor-sync:skip-no-preview-scroll', {
-                                    reason: reason
-                                });
-                            }
-                            return;
-                        }
-
-                        var textareaScrollableHeight = textareaElement.scrollHeight - textareaElement.clientHeight;
-                        if (textareaElement.scrollTop <= 1) {
-                            previewWrapperElement.scrollTop = 0;
-                            if (shouldLog) {
-                                debugLog('anchor-sync:clamp-top', {
-                                    reason: reason
-                                });
-                            }
-                            return;
-                        }
-
-                        if (textareaScrollableHeight > 0 && textareaElement.scrollTop >= textareaScrollableHeight - 1) {
-                            previewWrapperElement.scrollTop = previewScrollableHeight;
-                            if (shouldLog) {
-                                debugLog('anchor-sync:clamp-bottom', {
-                                    reason: reason,
-                                    previewScrollableHeight: previewScrollableHeight
-                                });
-                            }
-                            return;
-                        }
-
-                        var lineHeight = getTextareaLineHeight(),
-                            lineNumber = Math.max(0, Math.floor(textareaElement.scrollTop / lineHeight)),
-                            lineOffset = textareaElement.scrollTop - lineNumber * lineHeight,
-                            lineProgress = lineHeight > 0 ? lineOffset / lineHeight : 0,
-                            anchors = collectLineAnchors(),
-                            ratioTargetScrollTop = textareaScrollableHeight <= 0
-                                ? 0
-                                : previewScrollableHeight * (textareaElement.scrollTop / textareaScrollableHeight);
-
-                        if (!anchors.length) {
-                            syncPreviewByRatio(reason + ':no-anchor', shouldLog);
-                            return;
-                        }
-
-                        var targetScrollTop = null,
-                            debugPayload = {
-                                reason: reason,
-                                lineNumber: lineNumber,
-                                anchorCount: anchors.length
-                            };
-
-                        for (var i = 0; i < anchors.length; i++) {
-                            var anchor = anchors[i],
-                                nextAnchor = anchors[i + 1] || null,
-                                anchorHeight = anchor.height || lineHeight,
-                                anchorSpan = Math.max(anchor.end - anchor.start, 0);
-
-                            if (lineNumber >= anchor.start && lineNumber <= anchor.end) {
-                                var anchorRatio = anchorSpan > 0
-                                    ? (lineNumber - anchor.start + lineProgress) / (anchorSpan + 1)
-                                    : lineProgress;
-                                targetScrollTop = anchor.top + anchorHeight * anchorRatio;
-                                debugPayload.mode = 'anchor-range';
-                                debugPayload.anchorStart = anchor.start;
-                                debugPayload.anchorEnd = anchor.end;
-                                debugPayload.anchorTop = anchor.top;
-                                debugPayload.anchorHeight = anchorHeight;
-                                break;
-                            }
-
-                            if (nextAnchor && lineNumber > anchor.end && lineNumber < nextAnchor.start) {
-                                var gapSpan = Math.max(nextAnchor.start - anchor.end, 1),
-                                    gapRatio = (lineNumber - anchor.end + lineProgress) / gapSpan,
-                                    fromTop = anchor.top + anchorHeight,
-                                    toTop = nextAnchor.top;
-                                targetScrollTop = fromTop + (toTop - fromTop) * gapRatio;
-                                debugPayload.mode = 'anchor-gap';
-                                debugPayload.anchorStart = anchor.start;
-                                debugPayload.anchorEnd = anchor.end;
-                                debugPayload.nextAnchorStart = nextAnchor.start;
-                                debugPayload.nextAnchorEnd = nextAnchor.end;
-                                debugPayload.fromTop = fromTop;
-                                debugPayload.toTop = toTop;
-                                break;
-                            }
-                        }
-
-                        if (targetScrollTop === null) {
-                            var lastAnchor = anchors[anchors.length - 1];
-                            if (lineNumber >= lastAnchor.end) {
-                                var lastAnchorHeight = lastAnchor.height || lineHeight,
-                                    trailingRatio = Math.min(
-                                        1,
-                                        Math.max(
-                                            0,
-                                            (lineNumber - lastAnchor.end + lineProgress) /
-                                            Math.max(1, (textareaScrollableHeight - textareaElement.scrollTop) / lineHeight)
-                                        )
-                                    );
-                                targetScrollTop = lastAnchor.top + lastAnchorHeight + (previewScrollableHeight - (lastAnchor.top + lastAnchorHeight)) * trailingRatio;
-                                debugPayload.mode = 'anchor-tail';
-                                debugPayload.anchorStart = lastAnchor.start;
-                                debugPayload.anchorEnd = lastAnchor.end;
-                            } else {
-                                syncPreviewByRatio(reason + ':interpolate-fallback', shouldLog);
-                                return;
-                            }
-                        }
-
-                        var topBlendRange = Math.max(80, Math.min(textareaElement.clientHeight * 0.8, 240)),
-                            bottomBlendRange = Math.max(80, Math.min(textareaElement.clientHeight * 0.8, 240)),
-                            distanceToTop = textareaElement.scrollTop,
-                            distanceToBottom = Math.max(0, textareaScrollableHeight - textareaElement.scrollTop);
-
-                        if (distanceToTop < topBlendRange) {
-                            var topBlendWeight = distanceToTop / topBlendRange;
-                            targetScrollTop = ratioTargetScrollTop * (1 - topBlendWeight) + targetScrollTop * topBlendWeight;
-                            debugPayload.edgeBlend = 'top';
-                            debugPayload.edgeBlendWeight = topBlendWeight;
-                        } else if (distanceToBottom < bottomBlendRange) {
-                            var bottomBlendWeight = distanceToBottom / bottomBlendRange;
-                            targetScrollTop = previewScrollableHeight * (1 - bottomBlendWeight) + targetScrollTop * bottomBlendWeight;
-                            debugPayload.edgeBlend = 'bottom';
-                            debugPayload.edgeBlendWeight = bottomBlendWeight;
-                        }
-
-                        targetScrollTop = Math.max(
-                            0,
-                            Math.min(targetScrollTop, previewScrollableHeight)
-                        );
-
-                        previewWrapperElement.scrollTop = targetScrollTop;
-                        if (shouldLog) {
-                            debugPayload.targetScrollTop = targetScrollTop;
-                            debugLog('anchor-sync:apply', debugPayload);
-                        }
-                    }
-
-                    function schedulePreviewSync(reason, shouldLog) {
-                        if (syncFrameId) {
-                            cancelAnimationFrame(syncFrameId);
-                        }
-                        syncFrameId = requestAnimationFrame(function () {
-                            syncFrameId = 0;
-                            syncPreviewToEditor(reason, shouldLog);
-                        });
                     }
 
                     function initMarkdownEditor() {
@@ -1636,23 +1327,6 @@ JS;
     }
 
     /**
-     * 获取模块资源 URL
-     *
-     * @param string $moduleName 模块目录名
-     * @param string $uri 资源相对路径
-     * @return string
-     */
-    public static function moduleUrl(string $moduleName, string $uri = ''): string
-    {
-        $relative_path = Common::url(Common::url($uri, $moduleName), 'Modules');
-        $absolute_path = Common::url($relative_path, dirname(__FILE__));
-        if (is_file($absolute_path)) {
-            return self::pluginUrl($relative_path . '?h=' . md5($absolute_path));
-        }
-        return self::pluginUrl($relative_path);
-    }
-
-    /**
      * 收集 Manifest 数据
      *
      * @return void
@@ -1761,34 +1435,6 @@ JS;
     }
 
     /**
-     * 截断文本
-     * @param string $text 需要截断的文本
-     * @param int $length 长度
-     * @param string $trim 结尾
-     * @return string
-     */
-    public static function subStr(string $text, int $length = 120, string $trim = '...'): string
-    {
-        return Common::fixHtml(Common::subStr($text, 0, $length, $trim));
-    }
-
-    /**
-     * 通过反射获取内部变量
-     *
-     * @param mixed $object
-     * @param string $name
-     * @return mixed
-     * @throws \ReflectionException
-     */
-    public static function reflectGetValue($object, string $name)
-    {
-        $reflect = new ReflectionClass($object);
-        $property = $reflect->getProperty($name);
-        $property->setAccessible(true);
-        return $property->getValue($object);
-    }
-
-    /**
      * 规范化 Highlight.js 样式文件名（将历史 .min.css 归一化为 .css）
      * @param string $filename
      * @return string
@@ -1866,25 +1512,6 @@ JS;
             }
         </script>
     <?php }
-
-    /**
-     * 对象转 HTML
-     *
-     * @param mixed $widget
-     * @param String $template
-     * @return string
-     */
-    public static function toString($widget, string $template): string
-    {
-        return preg_replace_callback(
-            "/\{([_a-z0-9]+)\}/i",
-            function ($matches) use ($widget) {
-                return $widget->{$matches[1]};
-            },
-            $template
-        );
-    }
-
 
     public static function processFencesBlock($text, $archive, $isExcerpt = false)
     {
