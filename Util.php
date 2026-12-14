@@ -1604,7 +1604,7 @@ JS;
         $text = strtr($text, $blocks);
 
         if (false !== strpos($text, '[hide')) {
-            $pattern = "(?s)<pre[^<]*>.*?<\/pre>(*SKIP)(*F)|\[hide](.*?)\[\/hide]";
+            $pattern = "(?s)<(?:pre[^<]*>.*?<\/pre>|code\b[^>]*>.*?<\/code>)(*SKIP)(*F)|\[hide](.*?)\[\/hide]";
             $text = preg_replace("/$pattern/ism", '【内容回复可见】', $text);
         }
         return $text;
