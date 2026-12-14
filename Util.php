@@ -501,7 +501,7 @@ JS);
                     src="<?php echo Util::parseJSD('https://cdn.jsdelivr.net/npm/clipboard@2/dist/clipboard.min.js'); ?>"></script>
             <script>
                 $(document).ready(function () {
-                    var options = {}, isMarkdown = <?php echo intval($content->isMarkdown || !$content->have()); ?>;
+                    var options = {}, isMarkdown = <?php echo intval(!$content->have() || $content->isMarkdown); ?>;
 
                     options.strings = {
                         bold: '<?php _e('加粗'); ?> <strong> Ctrl+B',
