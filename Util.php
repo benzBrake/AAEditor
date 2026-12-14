@@ -21,6 +21,7 @@ class Util
     static $manifest;
     private static $staticMap = [
         'https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css' => 'css/font-awesome.min.css',
+        'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js' => 'js/tex-svg.js',
         'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/highlight.min.js' => 'js/highlight.min.js',
         'https://cdn.jsdelivr.net/npm/html-to-md@0.8.5/dist/index.min.js' => 'js/html-to-md.min.js',
         'https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css' => 'css/toastify.min.css',
@@ -309,8 +310,6 @@ class Util
 
         Plugin::factory('\Widget\Feedback')->finishComment = [__CLASS__, 'rememberCommentPermission'];
 
-        // 增加路由
-        Helper::addAction('editor', __NAMESPACE__ . '\Action');
         $url = Common::url('options-plugin.php?config=AAEditor', Helper::options()->adminUrl);
         return _t(/** @lang text */ '插件已启用，<a href="%s">点此进入插件设置</a>', $url);
     }
@@ -324,8 +323,11 @@ class Util
     public static function deactivate(): string
     {
         $db = Db::get();
-        // 清理数据库
-        Helper::removeAction('editor');
+        // 清理旧版本遗留的失效 Action 路由
+        $actionTable = Helper::options()->actionTable;
+        if (is_array($actionTable) && ($actionTable['editor'] ?? null) === __NAMESPACE__ . '\Action') {
+            Helper::removeAction('editor');
+        }
         if (Util::pluginOption('XCleanDatabase', 'none') === 'clean') {
             $db->query($db->delete('table.options')->where('name = ?', "plugin:AAEditorBackup"));
             return _t("数据清理成功，插件已禁用！");
@@ -353,7 +355,7 @@ class Util
             <script src="<?php echo Util::pluginStatic('js', 'mermaid.js'); ?>"></script>
             <?php
         }
-        if (Util::pluginOption('XEditorContentStyle', 'off') === 'on') {
+        if (Util::pluginOption('XEditorContentStyle', 'on') === 'on') {
             ?>
             <link rel="stylesheet"
                   href="<?php echo Util::pluginStatic('css', 'front-content.css'); ?>">
@@ -371,7 +373,7 @@ class Util
                   href="<?php echo Util::pluginStatic('css', 'front-tabs.css'); ?>">
             <?php
         }
-        $lfa = Util::pluginOption('XLoadFontAwesome', 'on');
+        $lfa = Util::pluginOption('XLoadFontAwesome', 'auto');
         if ($lfa === 'on') {
             // 引入字体图标
             ?>
@@ -440,12 +442,15 @@ JS);
      */
     public static function editorFooter()
     {
+        if (Util::pluginOption('XEditorEnabled', 'on') !== 'on'
+            || Util::pluginOption('XInsertALlImages', 'on') !== 'on') {
+            return;
+        }
         $admin_dir = Common::url(trim(defined('__TYPECHO_ADMIN_DIR__') ? __TYPECHO_ADMIN_DIR__ : '/admin/', '/'), __TYPECHO_ROOT_DIR__);
         $css_path = Common::url('css/style.css', $admin_dir);
         if (is_file($css_path)): ?>
             <script>
                 (function () {
-                    <?php if (Util::pluginOption('XInsertALlImages', 'on')): ?>
                     if ($('#ph-insert-images').length == 0)
                         $('#upload-panel').append(`<span id="ph-insert-images" class="ph-btn"><?php _e("插入所有图片") ?></span>`);
 
@@ -460,7 +465,6 @@ JS);
                         });
                         $('body').trigger('XEditorReplaceSelection', [text]);
                     });
-                    <?php endif; ?>
                 })();
 
             </script>
@@ -1725,7 +1729,7 @@ JS);
             return $default;
         }
 
-        return $value ?: $default;
+        return $value !== null ? $value : $default;
     }
 
     /**
