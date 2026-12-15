@@ -98,7 +98,11 @@ export default class TextAreaUtils {
     setContent(content) {
         if (this.locked) return false;
 
+        const selectionStart = this.textarea.selectionStart;
+        const selectionEnd = this.textarea.selectionEnd;
         this.textarea.value = content;
+        this.textarea.selectionStart = Math.min(selectionStart, content.length);
+        this.textarea.selectionEnd = Math.min(selectionEnd, content.length);
         this.afterOperate(); // 触发 input 事件
         return true;
     }
@@ -334,7 +338,7 @@ export default class TextAreaUtils {
 
     // 触发 input 事件
     afterOperate() {
-        $(this.textarea).trigger('input');
+        this.textarea.dispatchEvent(new Event('input', {bubbles: true}));
         this.textarea.focus();
     }
 

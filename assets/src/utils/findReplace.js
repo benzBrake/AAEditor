@@ -16,8 +16,14 @@ export default class FindReplace {
         this.highlightContent = null;
         this.updateVersion = 0;
         this.boundKeydown = this.handleKeydown.bind(this);
-        this.boundInput = this.update.bind(this);
+        this.boundInput = () => this.update(true);
+        this.boundHistoryKeydown = (event) => {
+            if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+                requestAnimationFrame(() => this.update(true));
+            }
+        };
         this.textarea.on('input', this.boundInput);
+        this.textarea.on('keydown', this.boundHistoryKeydown);
         document.addEventListener('keydown', this.boundKeydown);
         const element = this.textarea.getInstance();
         element.addEventListener('scroll', () => {
@@ -206,7 +212,7 @@ export default class FindReplace {
         return matches;
     }
 
-    update() {
+    update(preserveSelection = false) {
         if (!this.panel || this.panel.hidden) return;
         const version = ++this.updateVersion;
         this.lastQuery = this.findInput.value;
@@ -226,7 +232,7 @@ export default class FindReplace {
             version
         });
         this.updateCount();
-        if (this.matches.length && selectedIndex < 0) this.selectMatch(this.currentIndex);
+        if (this.matches.length && selectedIndex < 0 && !preserveSelection) this.selectMatch(this.currentIndex);
     }
 
     updateCount() {
