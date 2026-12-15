@@ -956,6 +956,15 @@
             })
         }
     }, {
+        id: 'wmd-find-replace-button-aaeditor',
+        name: '<?php _e("查找与替换"); ?>',
+        icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20"><path d="M10.5 4a6.5 6.5 0 1 0 4.04 11.59l4.43 4.43 1.41-1.41-4.43-4.43A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"></path></svg>',
+        insertAfter: '#wmd-spacer4-aaeditor',
+        shortcut: 'ctrl+f',
+        command() {
+            this.findReplace.open(false);
+        }
+    }, {
         id: 'wmd-preview-button-aaeditor',
         name: '<?php _e("显示/隐藏预览窗格"); ?>',
         icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20"><path d="M5 3C3.9069372 3 3 3.9069372 3 5L3 19C3 20.093063 3.9069372 21 5 21L19 21C20.093063 21 21 20.093063 21 19L21 5C21 3.9069372 20.093063 3 19 3L5 3 z M 5 5L19 5L19 19L5 19L5 5 z M 12 8C8 8 6 12 6 12C6 12 8 16 12 16C16 16 18 12 18 12C18 12 16 8 12 8 z M 12 10C13.104 10 14 10.896 14 12C14 13.104 13.104 14 12 14C10.896 14 10 13.104 10 12C10 10.896 10.896 10 12 10 z"></path></svg>',

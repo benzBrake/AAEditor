@@ -10,6 +10,7 @@ import {
 import {initFenceTabs} from "./utils/tabs";
 import {initFenceGrid, initFenceMasonry} from "./utils/fenceGallery";
 import TextAreaUtils from "./utils/textarea";
+import FindReplace from "./utils/findReplace";
 import "./vendor/masonry.pkgd.min.js";
 
 class XEditor {
@@ -17,6 +18,7 @@ class XEditor {
         this.previewSelector = sel_preview;
         if (document.querySelector(sel)) {
             this.textarea = new TextAreaUtils(sel);
+            this.findReplace = new FindReplace(this);
             this.previewArea = null;
             this.previewWrapper = null;
         } else {
