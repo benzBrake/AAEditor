@@ -128,8 +128,9 @@ class Plugin implements PluginInterface
         Util::collectManifest();
         ?>
         <link rel="stylesheet" href="<?php echo Util::pluginStatic('css', 'config.css'); ?>">
-        <script>window.XEditorUpdateURL = 'https://xiamp.net/archives/aaeditor-update-log.html';</script>
+        <script>window.XEditorUpdateURL = 'https://releases.pp.ua/api/v1/projects/aaeditor/releases?limit=100';</script>
         <script src="<?php echo htmlspecialchars($purifyUrl, ENT_QUOTES, 'UTF-8'); ?>"></script>
+        <script src="<?php echo Util::pluginStatic('js', 'hyperdown.js'); ?>"></script>
         <script src="<?php echo Util::pluginStatic('js', 'config.js'); ?>"></script>
         <div class="x-config">
             <?php if (count($errorMessage)): ?>

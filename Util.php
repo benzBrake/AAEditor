@@ -974,28 +974,13 @@ JS;
             <script src="<?php echo Util::pluginStatic('js', 'main.js'); ?>"></script>
             <script>
                 (function () {
-                    fetch("https://xiamp.net/archives/aaeditor-update-log.html").then(response => response.text())
-                        .then(text => {
-                            const doc = new DOMParser().parseFromString(text, 'text/html');
-                            const firstNode = doc.querySelector('h2, h3');
-                            if (!firstNode) {
+                    fetch("https://releases.pp.ua/api/v1/projects/aaeditor/latest").then(response => response.json())
+                        .then(payload => {
+                            const release = payload && payload.data;
+                            if (!release) {
                                 return;
                             }
-                            const updateLog = firstNode.nextElementSibling;
-                            const prevNode = firstNode.previousElementSibling;
-                            const updateLinkNode = prevNode ? prevNode.querySelector('a[href^="https://"]') : null;
-                            const updateLinkText = prevNode ? (prevNode.textContent || '') : '';
-                            let updateLink = 'https://xiamp.net/archives/aaeditor-is-another-typecho-editor-plugin.html';
-                            if (updateLinkText.indexOf('<?php _e("最新版下载") ?>') !== -1 && updateLinkNode) {
-                                try {
-                                    const parsedUrl = new URL(updateLinkNode.getAttribute('href') || '', 'https://xiamp.net');
-                                    if (parsedUrl.protocol === 'https:') {
-                                        updateLink = parsedUrl.href;
-                                    }
-                                } catch (e) {
-                                }
-                            }
-                            const serverVersion = parseVersion(firstNode.textContent || '');
+                            const serverVersion = parseVersion(release.version || '');
                             if (!serverVersion) {
                                 return;
                             }
@@ -1023,20 +1008,29 @@ JS;
 
                                 const contentEl = document.createElement('div');
                                 contentEl.className = 'update-log-content';
-                                if (updateLog) {
+                                const changelog = release.changelog || '';
+                                if (changelog) {
+                                    let logHtml = changelog;
+                                    if (release.changelog_format !== 'html' && window.HyperDown) {
+                                        try {
+                                            logHtml = new window.HyperDown().makeHtml(changelog);
+                                        } catch (e) {
+                                            logHtml = changelog;
+                                        }
+                                    }
                                     if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
                                         const logWrapper = document.createElement('div');
-                                        logWrapper.innerHTML = window.DOMPurify.sanitize(updateLog.outerHTML, {USE_PROFILES: {html: true}});
+                                        logWrapper.innerHTML = window.DOMPurify.sanitize(logHtml, {USE_PROFILES: {html: true}});
                                         contentEl.append(...Array.from(logWrapper.childNodes));
                                     } else {
                                         const fallbackEl = document.createElement('p');
-                                        fallbackEl.textContent = updateLog.textContent || '';
+                                        fallbackEl.textContent = changelog;
                                         contentEl.append(fallbackEl);
                                     }
                                 }
                                 const downloadNode = document.createElement('a');
                                 downloadNode.className = 'btn-download';
-                                downloadNode.href = updateLink;
+                                downloadNode.href = 'https://xiamp.net/archives/aaeditor-is-another-typecho-editor-plugin.html';
                                 downloadNode.target = '_blank';
                                 downloadNode.rel = 'noopener noreferrer';
                                 downloadNode.textContent = '<?php _e("下载最新版") ?>';

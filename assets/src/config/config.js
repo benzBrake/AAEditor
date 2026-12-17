@@ -116,20 +116,37 @@ document.addEventListener('DOMContentLoaded', function () {
         return match ? match[0] : '';
     }
 
+    function renderReleaseHtml(release) {
+        const changelog = release && typeof release.changelog === 'string' ? release.changelog.trim() : '';
+        if (!changelog) {
+            return '';
+        }
+        if (release.changelog_format === 'html') {
+            return changelog;
+        }
+        if (window.HyperDown) {
+            try {
+                return new window.HyperDown().makeHtml(changelog);
+            } catch (e) {
+            }
+        }
+        return changelog;
+    }
+
     // Load the log
     if (typeof window.XEditorUpdateURL === 'string' && window.XEditorUpdateURL.startsWith('http')) {
         fetch(window.XEditorUpdateURL)
-            .then(response => response.text())
-            .then(text => {
-                const doc = new DOMParser().parseFromString(text, 'text/html');
-                const contentNode = doc.querySelector('.post-content,.entry-content');
-                const firstNode = (contentNode || doc).querySelector('h2, h3');
-                if (!firstNode) {
+            .then(response => response.json())
+            .then(payload => {
+                const releases = payload && Array.isArray(payload.data) ? payload.data : [];
+                const latest = releases[0];
+                if (!latest) {
                     return;
                 }
-
-                const rawVersionTitle = (firstNode.textContent || '').trim();
-                const serverVersion = parseVersion(rawVersionTitle);
+                const serverVersion = parseVersion(latest.version || '');
+                if (!serverVersion) {
+                    return;
+                }
                 const xNotice = querySelector('.x-notice', xConfig);
                 const title = querySelector('.title', xConfig);
                 if (!xNotice || !title) {
@@ -143,19 +160,32 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const versionNode = querySelector('.latest.version', title);
                 if (versionNode) {
-                    versionNode.textContent = rawVersionTitle;
+                    versionNode.textContent = serverVersion;
                     versionNode.classList.add('active');
                 }
 
                 const messageNode = querySelector('.message', xNotice);
-                if (messageNode && contentNode) {
-                    if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
-                        messageNode.innerHTML = window.DOMPurify.sanitize(contentNode.innerHTML, {
-                            USE_PROFILES: {html: true},
-                        });
-                    } else {
-                        messageNode.textContent = contentNode.textContent || '';
-                    }
+                if (messageNode) {
+                    const container = document.createElement('div');
+                    releases.forEach(release => {
+                        if (!release || !release.version) {
+                            return;
+                        }
+                        const heading = document.createElement('h2');
+                        heading.textContent = release.version;
+                        container.appendChild(heading);
+                        const body = document.createElement('div');
+                        const html = renderReleaseHtml(release);
+                        if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                            body.innerHTML = window.DOMPurify.sanitize(html, {
+                                USE_PROFILES: {html: true},
+                            });
+                        } else {
+                            body.textContent = release.changelog || '';
+                        }
+                        container.appendChild(body);
+                    });
+                    messageNode.replaceChildren(...Array.from(container.childNodes));
                 }
 
                 if (serverVersion && compareVersions(serverVersion, title.dataset.version || '') > 0) {
