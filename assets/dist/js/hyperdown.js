@@ -120,7 +120,11 @@
                     extract = lines.slice(start, end + 1);
                     method = 'parse' + ucfirst(type);
                     extract = this.call('before' + ucfirst(method), extract, value);
-                    result = this[method](extract, value, start + offset, end + offset);
+                    if (type === 'fence') {
+                        result = this[method](extract, value, start + offset, end + offset);
+                    } else {
+                        result = this[method](extract, value, start + offset);
+                    }
                     result = this.call('after' + ucfirst(method), result, value);
                     html += result;
                 }
@@ -181,26 +185,50 @@
                 }
             }
 
+            // mark line range on a block container, covering its marker lines
+            markBlock(start, end) {
+                if (this.line) {
+                    return ` data-line-start="${start}" data-line-end="${end}"`;
+                }
+                return '';
+            }
+
+            // count leading lines trimmed away from block content
+            countLeadingEmptyLines(lines) {
+                var count, j, len, line;
+                count = 0;
+                for (j = 0, len = lines.length; j < len; j++) {
+                    line = lines[j];
+                    if (line.trim() !== '') {
+                        break;
+                    }
+                    count += 1;
+                }
+                return count;
+            }
+
             // optimize lines
             optimizeLines(html) {
                 var last, regex;
                 last = 0;
                 regex = new RegExp(`class=\"line\" data\\-start=\"([0-9]+)\" data\\-end=\"([0-9]+)\" (data\\-id=\"${this.uniqid}\")`, 'g');
                 if (this.line) {
-                    return html.replace(regex, function (...matches) {
-                        var replace;
-                        if (last !== parseInt(matches[1])) {
-                            replace = 'class="line" data-start="' + last + '" data-start-original="' + matches[1] + '" data-end="' + matches[2] + '" ' + matches[3];
-                        } else {
-                            replace = matches[0];
+                    return html.replace(regex, (...matches) => {
+                        var realEnd, realStart;
+                        realStart = parseInt(matches[1]);
+                        realEnd = parseInt(matches[2]);
+                        if (last > realStart) {
+                            last = realStart;
                         }
-                        last = 1 + parseInt(matches[2]);
-                        return replace;
+                        const claimedStart = last;
+                        last = 1 + realEnd;
+                        return `class="line" data-start="${claimedStart}" data-start-original="${realStart}" data-end="${realEnd}" ${matches[3]}`;
                     });
                 } else {
                     return html;
                 }
             }
+
 
             // parse inline
             parseInline(text, whiteList = '', clearHolders = true, enableAutoLink = true) {
@@ -1100,7 +1128,7 @@
                 return tabs;
             }
 
-            parseTabsFence(lines, attrs, htmlAttrs, start) {
+            parseTabsFence(lines, attrs, htmlAttrs, start, end) {
                 const tabs = this.extractTabsItems(lines, start);
                 if (!tabs) {
                     return null;
@@ -1119,7 +1147,7 @@
                     ? this.splitFenceClasses(attrs['tab-inactive-classes'])
                     : [];
 
-                let html = `<div class=\"fence fence-tabs\"${htmlAttrs}>`;
+                let html = `<div class=\"fence fence-tabs\"${htmlAttrs}${this.markBlock(start, end)}>`;
                 html += `<div class=\"${htmlspecialchars(navClasses.join(' '))}\" role=\"tablist\">`;
                 tabs.forEach((tab, index) => {
                     const isActive = index === 0;
@@ -1136,7 +1164,7 @@
                 tabs.forEach((tab, index) => {
                     const isActive = index === 0;
                     const hiddenAttr = isActive ? '' : ' hidden';
-                    const parsedContent = this.parse(trim(tab.content), false, tab.contentStart);
+                    const parsedContent = this.parse(trim(tab.content), false, tab.contentStart + this.countLeadingEmptyLines(tab.lines));
                     html += `<div class=\"${htmlspecialchars(panelClasses.join(' '))}\" role=\"tabpanel\" id=\"${tabsId}-panel-${index}\" aria-labelledby=\"${tabsId}-tab-${index}\" aria-hidden=\"${isActive ? 'false' : 'true'}\"${hiddenAttr}>${parsedContent}</div>`;
                 });
                 html += '</div>';
@@ -1145,11 +1173,15 @@
                 return html;
             }
 
-            parseFence(lines, info, start) {
+            parseFence(lines, info, start, end = -1) {
                 var attrs, classes, content, details_attrs, html, html_attrs, parsedContent;
                 if (info != null && typeof info === 'object') {
                     info = info.info != null ? info.info : '';
                 }
+                if (end < 0) {
+                    end = start + lines.length - 1;
+                }
+                const blockRange = this.markBlock(start, end);
                 content = lines.slice(1, -1).join("\n");
                 const {type, variant, attrsStr, title} = this.parseFenceInfo(info || '');
                 const rawTypeKey = String(type).toLowerCase();
@@ -1157,13 +1189,15 @@
                 const safeVariant = /^[a-z0-9_-]+$/i.test(String(variant || '')) ? String(variant) : '';
                 attrs = this.parseFenceAttributes(attrsStr);
                 html_attrs = this.buildFenceDataAttributes(attrs);
+                // nested parse offset: skip the opening marker and the leading lines trimmed away
+                const contentStart = start + 1 + this.countLeadingEmptyLines(lines.slice(1, -1));
                 html = '';
                 if (typeKey === 'raw') {
                     classes = "fence fence-raw";
                     if (safeVariant) {
                         classes += " variant-" + safeVariant;
                     }
-                    html = "<div class=\"" + htmlspecialchars(classes) + "\"" + html_attrs + ">";
+                    html = "<div class=\"" + htmlspecialchars(classes) + "\"" + html_attrs + blockRange + ">";
                     html += content;
                     html += '</div>';
                     return html;
@@ -1175,15 +1209,15 @@
                         details_attrs += ' open';
                     }
                     details_attrs += html_attrs;
-                    html = "<details class=\"fence fence-details\"" + details_attrs + ">";
+                    html = "<details class=\"fence fence-details\"" + details_attrs + blockRange + ">";
                     html += "<summary>" + (this.parseInline(finalTitle)) + "</summary>";
-                    parsedContent = this.parse(trim(content), false, start + 1);
+                    parsedContent = this.parse(trim(content), false, contentStart);
                     html += "<div class=\"details-content\">" + parsedContent + "</div>";
                     html += '</details>';
                 } else {
                     let renderType = typeKey;
                     if (typeKey === 'tabs') {
-                        const tabsHtml = this.parseTabsFence(lines.slice(1, -1), attrs, html_attrs, start);
+                        const tabsHtml = this.parseTabsFence(lines.slice(1, -1), attrs, html_attrs, start, end);
                         if (tabsHtml) {
                             return tabsHtml;
                         }
@@ -1196,9 +1230,9 @@
                     if (safeVariant && renderType !== 'info') {
                         classes += ` fence-${renderType}-` + safeVariant;
                     }
-                    html = "<div class=\"" + htmlspecialchars(classes) + "\"" + html_attrs + ">";
+                    html = "<div class=\"" + htmlspecialchars(classes) + "\"" + html_attrs + blockRange + ">";
                     html += "<div class=\"fence-title\">" + (this.parseInline(finalTitle)) + "</div>";
-                    parsedContent = this.parse(trim(content), false, start + 1);
+                    parsedContent = this.parse(trim(content), false, contentStart);
                     html += "<div class=\"fence-content\">" + parsedContent + "</div>";
                     html += '</div>';
                 }

@@ -91,6 +91,7 @@ function initTabsInstance(tabs) {
         });
 
         tabs.dataset.tabsActiveIndex = String(index);
+        tabs.dispatchEvent(new CustomEvent("XEditorFenceTabChange", {bubbles: true}));
     };
 
     buttons.forEach((button, index) => {

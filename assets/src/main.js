@@ -34,8 +34,8 @@ class XEditor {
         this.previewSettleFrame = 0;
         this.pendingPreviewScrollTop = null;
         this.previewLineAnchors = [];
+        this.previewBlockAnchors = [];
         this.pendingPreviewSyncTimers = [];
-        this.previewPrefersRatioSync = false;
         $("body")
             .on("XEditorAddButton", (event, ...buttons) => {
                 buttons.forEach((button) => {
@@ -119,6 +119,15 @@ class XEditor {
         window.addEventListener("resize", () => {
             this.schedulePreviewScrollSync(true);
         });
+
+        // switching a tab or toggling a collapsed block reshapes the preview below it:
+        // refresh the anchor positions and keep the preview where it is until the editor scrolls
+        const refreshAnchorsOnly = () => {
+            this.stopPreviewSettle();
+            this.rebuildPreviewLineAnchors();
+        };
+        this.previewArea.addEventListener("XEditorFenceTabChange", refreshAnchorsOnly);
+        this.previewArea.addEventListener("toggle", refreshAnchorsOnly, true);
     }
 
     clearPendingPreviewSyncTimers() {
@@ -167,14 +176,18 @@ class XEditor {
     rebuildPreviewLineAnchors() {
         if (!this.previewArea) {
             this.previewLineAnchors = [];
+            this.previewBlockAnchors = [];
             return;
         }
         this.previewLineAnchors = Array.from(
             this.previewArea.querySelectorAll(".line[data-start][data-end]")
         )
             .map((element) => {
+                // data-start-original carries the true source line, data-start is compacted
                 const start = Number.parseInt(
-                    element.getAttribute("data-start") || "",
+                    element.getAttribute("data-start-original") ||
+                        element.getAttribute("data-start") ||
+                        "",
                     10
                 );
                 const end = Number.parseInt(
@@ -188,6 +201,28 @@ class XEditor {
                     element,
                     start,
                     end,
+                };
+            })
+            .filter(Boolean);
+        this.previewBlockAnchors = Array.from(
+            this.previewArea.querySelectorAll("[data-line-start][data-line-end]")
+        )
+            .map((element) => {
+                const start = Number.parseInt(
+                    element.getAttribute("data-line-start") || "",
+                    10
+                );
+                const end = Number.parseInt(
+                    element.getAttribute("data-line-end") || "",
+                    10
+                );
+                if (Number.isNaN(start) || Number.isNaN(end)) {
+                    return null;
+                }
+                return {
+                    element,
+                    start,
+                    lineEnd: end,
                 };
             })
             .filter(Boolean);
@@ -296,25 +331,14 @@ class XEditor {
         return targetMaxScroll * (sourceScrollTop / sourceMaxScroll);
     }
 
-    shouldPreferRatioPreviewSync() {
-        if (!this.previewArea) {
-            return false;
-        }
-
-        // Complex fence containers can hide or reshape large source ranges,
-        // which makes anchor interpolation jump backwards in the preview.
-        return this.previewArea.querySelector(
-            ".fence, .fence-tabs, .fence-tabs-panel, .fence-details, details"
-        ) !== null;
-    }
-
     isPreviewAnchorVisible(anchorElement) {
         if (!(anchorElement instanceof Element)) {
             return false;
         }
 
+        // a collapsed block still shows its title bar, so the container itself stays a visible anchor
         const closedDetails = anchorElement.closest("details:not([open])");
-        if (closedDetails) {
+        if (closedDetails && closedDetails !== anchorElement) {
             const summary = closedDetails.querySelector("summary");
             if (!summary || !summary.contains(anchorElement)) {
                 return false;
@@ -352,7 +376,7 @@ class XEditor {
     }
 
     getPreviewAnchorMetrics(scrollContainer, fallbackHeight) {
-        return this.previewLineAnchors
+        const lineMetrics = this.previewLineAnchors
             .filter((anchor) => this.isPreviewAnchorVisible(anchor.element))
             .map((anchor) => {
                 const height =
@@ -371,10 +395,37 @@ class XEditor {
                     height,
                     top,
                     bottom: top + height,
-                    span: Math.max(anchor.end - anchor.start, 0),
+                    span: 0,
                 };
             })
             .filter(Boolean);
+
+        // block containers join the sequence as range anchors: their start line maps to the
+        // container top, their end line maps to the container bottom
+        const blockMetrics = this.previewBlockAnchors
+            .filter((anchor) => this.isPreviewAnchorVisible(anchor.element))
+            .map((anchor) => {
+                const top = this.getPreviewContainerOffsetTop(
+                    anchor.element,
+                    scrollContainer
+                );
+                const height = anchor.element.offsetHeight;
+                if (!Number.isFinite(top) || !Number.isFinite(height)) {
+                    return null;
+                }
+                return {
+                    ...anchor,
+                    end: anchor.lineEnd,
+                    height,
+                    top,
+                    bottom: top + height,
+                    span: Math.max(anchor.lineEnd - anchor.start, 0),
+                    isBlock: true,
+                };
+            })
+            .filter(Boolean);
+
+        return lineMetrics.concat(blockMetrics);
     }
 
     arePreviewAnchorMetricsStable(anchorMetrics) {
@@ -411,30 +462,47 @@ class XEditor {
             const anchor = anchors[index];
             const nextAnchor = anchors[index + 1] || null;
 
-            if (lineNumber >= anchor.start && lineNumber <= anchor.end) {
-                const anchorRatio = anchor.span > 0
-                    ? (lineNumber - anchor.start + lineProgress) / (anchor.span + 1)
-                    : lineProgress;
+            // a block container spreads its height evenly over its source lines, so the
+            // marker line only advances by one line's share instead of the whole container.
+            // a line anchor further on wins, so content with its own anchor stays exact
+            if (
+                anchor.isBlock &&
+                lineNumber >= anchor.start &&
+                lineNumber <= anchor.end &&
+                !(nextAnchor && nextAnchor.start <= lineNumber)
+            ) {
+                const blockRatio =
+                    (lineNumber - anchor.start + lineProgress) / (anchor.span + 1);
                 return {
-                    targetScrollTop: anchor.top + anchor.height * anchorRatio,
-                    mode: "range",
+                    targetScrollTop: anchor.top + anchor.height * blockRatio,
+                    mode: "block",
                     span: anchor.span,
                     height: anchor.height,
                 };
             }
 
+            // the line and the blank lines after it share one straight segment from this
+            // anchor's top to the next anchor's top, divided by the source lines crossed,
+            // so the preview moves at a steady speed across line boundaries
             if (
                 nextAnchor &&
-                lineNumber > anchor.end &&
-                lineNumber < nextAnchor.start
+                lineNumber >= anchor.start &&
+                lineNumber < nextAnchor.start &&
+                !(anchor.isBlock && lineNumber > anchor.start)
             ) {
-                const gapSpan = Math.max(nextAnchor.start - anchor.end, 1);
-                const gapRatio = (lineNumber - anchor.end + lineProgress) / gapSpan;
+                const segmentSpan = Math.max(nextAnchor.start - anchor.start, 1);
+                const segmentRatio = Math.min(
+                    1,
+                    Math.max(
+                        0,
+                        (lineNumber - anchor.start + lineProgress) / segmentSpan
+                    )
+                );
                 return {
                     targetScrollTop:
-                        anchor.bottom + (nextAnchor.top - anchor.bottom) * gapRatio,
-                    mode: "gap",
-                    span: gapSpan,
+                        anchor.top + (nextAnchor.top - anchor.top) * segmentRatio,
+                    mode: lineNumber === anchor.start ? "range" : "gap",
+                    span: nextAnchor.start - anchor.start,
                     height: Math.max(nextAnchor.top - anchor.bottom, lineHeight),
                 };
             }
@@ -472,6 +540,12 @@ class XEditor {
             return 0;
         }
 
+        // measured positions between neighbouring anchors carry no ratio component,
+        // so the preview keeps a steady speed across line and block boundaries
+        if (anchorTarget.mode === "block") {
+            return 1;
+        }
+
         if (anchorTarget.mode === "gap") {
             if (anchorTarget.span >= 24) {
                 return 0.08;
@@ -479,7 +553,7 @@ class XEditor {
             if (anchorTarget.span >= 12) {
                 return 0.16;
             }
-            return 0.3;
+            return 1;
         }
         if (anchorTarget.mode === "tail") {
             return 0.25;
@@ -649,20 +723,18 @@ class XEditor {
             return;
         }
 
-        if (this.previewPrefersRatioSync) {
-            this.setPreviewScrollTop(ratioTargetScrollTop, {smooth: false});
-            return;
-        }
-
+        // line anchors first, then block containers (innermost first)
         const anchorMetrics = this.getPreviewAnchorMetrics(
             scrollContainer,
             sourceLineState.lineHeight
+        ).sort((a, b) =>
+            a.start === b.start
+                ? (a.isBlock ? 1 : 0) - (b.isBlock ? 1 : 0) || (b.span || 0) - (a.span || 0)
+                : a.start - b.start
         );
-        const shouldUseRatioOnly =
-            anchorMetrics.length !== this.previewLineAnchors.length ||
-            !this.arePreviewAnchorMetricsStable(anchorMetrics);
 
-        if (shouldUseRatioOnly) {
+        // hidden anchors (inactive tabs, collapsed blocks) are skipped, the rest still map precisely
+        if (!anchorMetrics.length || !this.arePreviewAnchorMetricsStable(anchorMetrics)) {
             this.setPreviewScrollTop(ratioTargetScrollTop, {smooth: false});
             return;
         }
@@ -905,7 +977,6 @@ class XEditor {
         initFenceMasonry(this.previewArea);
         initFenceTabs(this.previewArea);
         this.rebuildPreviewLineAnchors();
-        this.previewPrefersRatioSync = this.shouldPreferRatioPreviewSync();
         this.schedulePreviewScrollSync(true);
         this.clearPendingPreviewSyncTimers();
         [120, 320].forEach((delay) => {
