@@ -1,0 +1,79 @@
+name: Publish Release Notes
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-center-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify version consistency
+        id: version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PLUGIN_VERSION=$(awk '/@version/{print $3; exit}' Plugin.php)
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$TAG_VERSION" != "$PLUGIN_VERSION" ] || [ "$TAG_VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "::error::版本失配：tag=$TAG_VERSION，Plugin.php=$PLUGIN_VERSION，package.json=$PACKAGE_VERSION"
+            exit 1
+          fi
+
+      - name: Build release notes from commits
+        id: notes
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -z "$PREV_TAG" ]; then
+            echo "::error::缺少上一个发布标签，请先推送基线标签"
+            exit 1
+          fi
+          echo "previous_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+          node tools/changelog-from-commits.mjs "$PREV_TAG..${GITHUB_REF_NAME}" > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::提交范围内缺少可用日志"
+            exit 1
+          fi
+          echo "--- release-notes.md ---"
+          cat release-notes.md
+
+      - name: Publish changelog to ReleaseCenter
+        env:
+          RELEASES_API_KEY: ${{ secrets.RELEASES_API_KEY }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          payload=$(jq -n --arg version "$VERSION" --rawfile body release-notes.md \
+            '{version: $version, changelog_format: "markdown", changelog: $body, channel: "stable", status: "published"}')
+          http_code=$(curl -sS -o response.json -w '%{http_code}' \
+            -X POST "https://releases.pp.ua/api/v1/projects/aaeditor/releases" \
+            -H "Authorization: Bearer $RELEASES_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data "$payload")
+          if [ "$http_code" = "409" ]; then
+            echo "版本已存在，改用 PUT 更新正文"
+            http_code=$(curl -sS -o response.json -w '%{http_code}' \
+              -X PUT "https://releases.pp.ua/api/v1/projects/aaeditor/releases/$VERSION" \
+              -H "Authorization: Bearer $RELEASES_API_KEY" \
+              -H "Content-Type: application/json" \
+              --data "$payload")
+          fi
+          if [ "$http_code" != "200" ] && [ "$http_code" != "201" ]; then
+            echo "::error::ReleaseCenter 发布失败（HTTP $http_code）"
+            cat response.json
+            exit 1
+          fi
+          echo "ReleaseCenter 响应："
+          cat response.json
