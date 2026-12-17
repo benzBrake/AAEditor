@@ -999,6 +999,7 @@ p.submit {
 body:not(.fullscreen) {
   p.submit {
     position: sticky;
+    z-index: 3;
   }
 }
 
