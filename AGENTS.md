@@ -4,11 +4,11 @@ AAEditor 是用于 Typecho 的增强编辑器插件，提供 Markdown 编辑、�
 
 ## 必须遵守
 
-- 如果 `AGENTS.local.md` 存在，先遵循其中约定。该文件只适用于本机环境，不能提交或复制其中的凭证、地址和其他敏感信息。
+- 如果 `AGENTS.local.md` 存在，先遵循其中约定。该文件仅适用于本机环境，其中的凭证、地址和其他敏感信息请勿提交或复制。
 - PHP 兼容性：7.2（包括）及以上。
-- 提交信息遵循 [docs/commit-convention.md](docs/commit-convention.md)。
+- 提交信息统一使用中文，并遵循 [docs/commit-convention.md](docs/commit-convention.md)。
 - 修改 `assets/src/` 前端源码后，按需运行生产构建并检查已纳入版本控制的 `assets/dist/` 产物。
-- 发布前按开发文档中的流程更新版本、构建并打包；不要把 `pack/` 生成物当作源码修改。
+- 发布前按开发文档中的流程更新版本、构建并打包；将 `pack/` 生成物视为打包结果，仅修改源码。
 
 ## 详细文档
 
